@@ -33,6 +33,15 @@ test('signup validates and rejects duplicates', async () => {
   });
 });
 
+test('signup rejects a very long email quickly', async () => {
+  await withServer(async (base) => {
+    const start = Date.now();
+    const res = await post(base, '/api/auth/signup', { email: `a@${'.'.repeat(99000)}@`, password: 'password1' });
+    assert.equal(res.status, 400);
+    assert.ok(Date.now() - start < 1000);
+  });
+});
+
 test('login sets a hardened cookie and fails identically for bad email/password', async () => {
   await withServer(async (base) => {
     await post(base, '/api/auth/signup', { email: 'login@example.com', password: 'password1' });
@@ -88,7 +97,7 @@ test('me, logout and account page', async () => {
 
     const out = await post(base, '/api/auth/logout', {}, { cookie });
     assert.equal(out.status, 204);
-    assert.match(out.headers.get('set-cookie'), /^sid=;/);
+    assert.match(out.headers.get('set-cookie'), /^sid=;.*Max-Age=0/);
     assert.equal((await fetch(`${base}/api/auth/me`, { headers: { cookie } })).status, 401);
 
     const redirect = await fetch(`${base}/account`, { redirect: 'manual' });
