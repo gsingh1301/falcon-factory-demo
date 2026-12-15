@@ -1,6 +1,7 @@
 import express from 'express';
 import { fileURLToPath } from 'node:url';
 import { authRouter, currentUser, escapeHtml } from './auth.js';
+import { tripsRouter, tripsPage } from './trips.js';
 
 export const app = express();
 app.use(express.json());
@@ -11,6 +12,8 @@ app.get('/health', (_req, res) => {
 });
 
 app.use('/api/auth', authRouter);
+app.use('/api/trips', tripsRouter);
+app.get('/trips', tripsPage);
 
 app.get('/account', (req, res) => {
   const email = currentUser(req);
@@ -21,6 +24,7 @@ app.get('/account', (req, res) => {
 <body>
 <h1>Account</h1>
 <p>Signed in as ${escapeHtml(email)}</p>
+<p><a href="/trips">My trips</a></p>
 <button id="logout">Sign out</button>
 <script>
 document.getElementById('logout').onclick = async () => {
