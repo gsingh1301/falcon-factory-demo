@@ -74,3 +74,20 @@ test('J-AUTH-LOCKOUT: five wrong passwords lock the account, even for the right 
   await expect(page.getByRole('alert')).toHaveText('Too many failed attempts. Try again later.');
   await expect(page).toHaveURL(/\/login\.html$/);
 });
+
+test('J-AUTH-ACCOUNT-NAV: the account page welcomes the user and links home and to trips', async ({ page }) => {
+  const email = await signIn(page, uniqueEmail('nav'));
+  const name = email.split('@')[0];
+  await page.goto('/account');
+  await expect(page.locator('#welcome')).toHaveText(`Welcome back, ${name}`);
+  const nav = page.locator('#account-nav');
+  await expect(nav.getByRole('link', { name: 'Home', exact: true })).toHaveAttribute('href', '/');
+  await expect(nav.getByRole('link', { name: 'Trips', exact: true })).toHaveAttribute('href', '/trips');
+  const [home] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/'), nav.getByRole('link', { name: 'Home', exact: true }).click()]);
+  expect(home.status()).toBe(200);
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto('/account');
+  const [trips] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/trips'), nav.getByRole('link', { name: 'Trips', exact: true }).click()]);
+  expect(trips.status()).toBe(200);
+  await expect(page.getByRole('heading', { name: 'My trips' })).toBeVisible();
+});
