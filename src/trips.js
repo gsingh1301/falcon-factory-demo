@@ -104,6 +104,11 @@ tripsRouter.delete('/:id', (req, res) => {
   res.status(204).end();
 });
 
+function countText(n) {
+  if (n === 0) return 'No trips yet';
+  return n === 1 ? 'You have 1 trip' : `You have ${n} trips`;
+}
+
 export function tripsPage(req, res) {
   const email = currentUser(req);
   if (!email) return res.redirect(302, '/login.html');
@@ -119,6 +124,7 @@ export function tripsPage(req, res) {
 <head><meta charset="utf-8"><title>My trips</title></head>
 <body>
 <h1>My trips</h1>
+<p id="trip-count">${escapeHtml(countText(userTrips(email).length))}</p>
 <ul id="trips">
 ${items}
 </ul>
@@ -151,16 +157,37 @@ document.getElementById('trip-form').onsubmit = async (e) => {
       notes: document.getElementById('notes').value,
     }),
   });
-  if (res.ok) location.reload();
+  if (res.ok) {
+    e.target.reset();
+    await refresh();
+  } else await fail(res);
+};
+document.getElementById('trips').onclick = async (e) => {
+  const b = e.target.closest('button.delete');
+  if (!b) return;
+  err.textContent = '';
+  const res = await fetch('/api/trips/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+  if (res.ok) await refresh();
   else await fail(res);
 };
-for (const b of document.querySelectorAll('button.delete')) {
-  b.onclick = async () => {
-    err.textContent = '';
-    const res = await fetch('/api/trips/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
-    if (res.ok) location.reload();
-    else await fail(res);
-  };
+async function refresh() {
+  const res = await fetch('/api/trips');
+  if (!res.ok) return fail(res);
+  const list = await res.json();
+  const ul = document.getElementById('trips');
+  ul.replaceChildren(...list.map((t) => {
+    const li = document.createElement('li');
+    li.dataset.id = t.id;
+    li.append(t.destination + ' (' + t.startDate + ' to ' + t.endDate + ')' + (t.notes ? ' - ' + t.notes : '') + ' ');
+    const b = document.createElement('button');
+    b.className = 'delete';
+    b.dataset.id = t.id;
+    b.textContent = 'Delete';
+    li.append(b);
+    return li;
+  }));
+  document.getElementById('trip-count').textContent =
+    list.length === 0 ? 'No trips yet' : list.length === 1 ? 'You have 1 trip' : 'You have ' + list.length + ' trips';
 }
 </script>
 </body>

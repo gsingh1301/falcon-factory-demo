@@ -27,6 +27,29 @@ test('J-TRIPS-LIST: the account page leads to my trips, sorted by start date', a
   await expect(page).toHaveURL(/\/account$/);
 });
 
+test('J-TRIPS-COUNT: the trip count updates without reloading and is per user', async ({ page, browser, baseURL }) => {
+  await signIn(page, uniqueEmail('count'));
+  await page.goto('/trips');
+  const count = page.locator('#trip-count');
+  await expect(count).toHaveText('No trips yet');
+  await fillTrip(page, { destination: 'One', startDate: '2030-01-01', endDate: '2030-01-02' });
+  await expect(count).toHaveText('You have 1 trip');
+  await fillTrip(page, { destination: 'Two', startDate: '2030-02-01', endDate: '2030-02-02' });
+  await expect(count).toHaveText('You have 2 trips');
+  await items(page).filter({ hasText: 'Two' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(count).toHaveText('You have 1 trip');
+
+  const other = await browser.newContext({ baseURL });
+  try {
+    const otherPage = await other.newPage();
+    await signIn(otherPage, uniqueEmail('countother'));
+    await otherPage.goto('/trips');
+    await expect(otherPage.locator('#trip-count')).toHaveText('No trips yet');
+  } finally {
+    await other.close();
+  }
+});
+
 test('J-TRIPS-ADD: adding a trip shows it in the list', async ({ page }) => {
   await signIn(page, uniqueEmail('add'));
   await page.goto('/trips');
