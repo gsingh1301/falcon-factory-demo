@@ -14,7 +14,7 @@ The app keeps users, sessions and trips in memory: a restart forgets everything.
 | `/signup.html` | Anyone | Email and password form, **Sign up** button, error line, link to sign in. |
 | `/login.html` | Anyone | Email and password form, **Sign in** button, error line, link to sign up. |
 | `/account` | Signed in (else sent to `/login.html`) | "Signed in as <email>", **My trips** link, **Sign out** button. |
-| `/trips` | Signed in (else sent to `/login.html`) | "My trips": the user's trips sorted by start date ("Destination (start to end) - notes", each with **Delete**), an add form (destination, start date, end date, notes, **Add trip**), an error line, **Account** link. |
+| `/trips` | Signed in (else sent to `/login.html`) | "My trips" with a trip count line ("No trips yet", "You have 1 trip", "You have N trips"), then the user's trips sorted by start date ("Destination (start to end) - notes", each with **Delete**), an add form (destination, start date, end date, notes, **Add trip**), an error line, **Account** link. |
 | `/destinations.html` | Anyone | "Falcon Destinations": Mumbai, Dubai, Singapore; **Travel help** link. |
 | `/help.html` | Anyone | "Travel help": three travel tips. |
 | `/team.html` | Anyone | "Falcon Team": three people and their roles. |
@@ -34,7 +34,8 @@ Not pages: `/health` and `/api/version` (JSON, covered by unit tests in `test/`)
 | J-AUTH-LOGOUT | **Sign out** on `/account` → `/login.html`; `/account` then sends you to sign in. | `src/app.js`, `src/auth.js` | `e2e/auth.spec.mjs` |
 | J-AUTH-GUARD | Signed out, `/account` and `/trips` send you to `/login.html`. | `src/app.js`, `src/trips.js`, `src/auth.js` | `e2e/auth.spec.mjs` |
 | J-AUTH-LOCKOUT | Five wrong passwords within 15 minutes lock that email: even the right password shows "Too many failed attempts. Try again later." | `src/auth.js`, `public/login.html` | `e2e/auth.spec.mjs` |
-| J-TRIPS-LIST | **My trips** on `/account` opens `/trips`: the user's trips, sorted by start date; **Account** goes back. | `src/trips.js`, `src/app.js` | `e2e/trips.spec.mjs` |
+| J-TRIPS-LIST | **My trips** on `/account` opens `/trips`: the trip count ("No trips yet" / "You have 1 trip" / "You have N trips") and the user's trips, sorted by start date; **Account** goes back. | `src/trips.js`, `src/app.js` | `e2e/trips.spec.mjs` |
+| J-TRIPS-COUNT | The trip count under the heading says "No trips yet", "You have 1 trip" or "You have N trips", updates right after adding or deleting a trip without reloading, and is per user. | `src/trips.js` | `e2e/trips.spec.mjs` |
 | J-TRIPS-ADD | Fill the form and **Add trip** → the trip appears in the list. Text is shown as typed, never run as HTML. | `src/trips.js` | `e2e/trips.spec.mjs` |
 | J-TRIPS-EDIT | Change a trip's details. There is no edit form: it is `PATCH /api/trips/:id`, and `/trips` shows the result. An invalid edit changes nothing. | `src/trips.js` | `e2e/trips.spec.mjs` |
 | J-TRIPS-DELETE | **Delete** on a trip removes only that trip. | `src/trips.js` | `e2e/trips.spec.mjs` |
