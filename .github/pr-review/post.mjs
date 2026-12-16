@@ -17,6 +17,8 @@ const r = existsSync(a.result)
 
 const icon = { pass: '✅ passed', fail: '❌ changes needed', error: '⚠️ could not finish' }[r.verdict] ?? r.verdict;
 const marker = `<!-- falcon-pr-review reviewer=${a.reviewer} sha=${a.sha} verdict=${r.verdict} -->`;
+const { GITHUB_SERVER_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID } = process.env;
+const runUrl = GITHUB_SERVER_URL && GITHUB_REPOSITORY && GITHUB_RUN_ID ? `${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}` : null;
 const inline = (r.comments ?? []).map((c) => ({ path: c.path, line: c.line, side: 'RIGHT', body: `${c.blocking ? '**Blocking:**' : '_Nit:_'} ${c.body}` }));
 
 const body = (withInline) => [
@@ -26,6 +28,9 @@ const body = (withInline) => [
   r.summary ?? '',
   '',
   ...(r.criteria?.length ? ['**Acceptance criteria**', ...r.criteria.map((c) => `- ${c.ok ? "✅" : "❌"} ${c.criterion} → ${c.evidence}`), ''] : []),
+  ...(r.regressions?.length ? ['**Regression smoke**', ...r.regressions.map((g) => `- ${g.ok ? '✅' : '❌'} ${g.page} → ${g.note}`), ''] : []),
+  ...(a.job === 'qa' ? ['**Console errors and failed requests**', ...(r.console_errors?.length ? r.console_errors.map((e) => `- ${String(e).replace(/</g, '&lt;')}`) : ['- none']), ''] : []),
+  ...(a.job === 'qa' && runUrl ? [`Video and screenshots: ${runUrl} (artifact pr-qa-evidence-${a.sha.slice(0, 7)})`, ''] : []),
   ...(!withInline && inline.length ? ['**Comments**', ...(r.comments ?? []).map((c) => `- \`${c.path}:${c.line}\` ${c.blocking ? '**Blocking:**' : '_Nit:_'} ${c.body}`), ''] : []),
   `_Review phase · commit ${a.sha.slice(0, 7)}${r.durationSec ? ` · ${r.durationSec}s` : ''}${r.costUsd != null ? ` · API-equivalent estimate $${Number(r.costUsd).toFixed(2)}, nothing charged` : ''}. Falcon Factory reads this verdict and decides the next step._`,
 ].join('\n');

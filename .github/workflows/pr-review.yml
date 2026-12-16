@@ -1,7 +1,7 @@
 # Falcon software factory · REVIEW PHASE · PR Review Agent
 #
 # Wakes when a PR is opened, marked ready for review, reopened or pushed to (a factory fix round
-# pushes to the same branch, so the reviewers run again). Two reviewers run in parallel, each on its
+# pushes to the same branch, so the reviewers run again). Three reviewers run in parallel, each on its
 # own fresh GitHub runner (its sandbox). Each posts one PR review with a hidden marker that the
 # factory's PR watcher (Mac Mini) reads to decide: ready for a human, fix round, or Needs human.
 #
@@ -42,6 +42,11 @@ jobs:
             job: code
             model: claude-fable-5-2
             effort: high
+          # QA tester: drives the app in a headless browser (Playwright MCP), records video + screenshots.
+          - reviewer: C
+            job: qa
+            model: claude-sonnet-5-5
+            effort: high
     steps:
       # The review scripts come from the BASE branch, never from the PR, so a PR cannot change them.
       - name: Check out the review scripts (base branch)
@@ -77,6 +82,23 @@ jobs:
           gh pr view ${{ github.event.pull_request.number }} -R ${{ github.repository }} --json number,title,body,headRefName,baseRefName > "$RUNNER_TEMP/pr.json"
           git -C pr diff ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }} > "$RUNNER_TEMP/pr.diff"
 
+      # QA only. @playwright/mcp 0.0.87 bundles Playwright 1.66.0-alpha-2026-12-10, which pins
+      # Chrome for Testing 160.0.8195.19 (chromium v1259) and ffmpeg v1013. --browser chromium uses that
+      # build; on Linux Playwright runs it without the Chromium sandbox already, so no --no-sandbox.
+      # --caps devtools adds browser_start_video / browser_stop_video.
+      - name: Install the QA browser (Playwright MCP, Chromium, ffmpeg)
+        if: matrix.job == 'qa'
+        run: |
+          head_sha='${{ github.event.pull_request.head.sha }}'
+          echo "QA_SHA7=${head_sha:0:7}" >> "$GITHUB_ENV"
+          npx -y @playwright/mcp@0.0.87 install-browser --with-deps chromium ffmpeg
+          mkdir -p "$RUNNER_TEMP/qa-evidence"
+          cat > "$RUNNER_TEMP/playwright-mcp.json" <<EOF
+          {"mcpServers": {"playwright": {"command": "npx", "args": ["-y", "@playwright/mcp@0.0.87",
+            "--headless", "--isolated", "--browser", "chromium", "--caps", "devtools",
+            "--output-dir", "$RUNNER_TEMP/qa-evidence"]}}}
+          EOF
+
       # The agent step gets the Claude token only: no GitHub token, and the checkouts keep no credentials.
       - name: Run PR Review Agent ${{ matrix.reviewer }}
         env:
@@ -86,6 +108,16 @@ jobs:
           --reviewer ${{ matrix.reviewer }} --job ${{ matrix.job }} --model ${{ matrix.model }} --effort ${{ matrix.effort }}
           --sha ${{ github.event.pull_request.head.sha }}
           --pr "$RUNNER_TEMP/pr.json" --diff "$RUNNER_TEMP/pr.diff" --repo pr --out "$RUNNER_TEMP/result.json"
+          ${{ matrix.job == 'qa' && '--mcp-config "$RUNNER_TEMP/playwright-mcp.json" --evidence "$RUNNER_TEMP/qa-evidence"' || '' }}
+
+      - name: Upload the QA evidence (video, screenshots)
+        if: always() && matrix.job == 'qa'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-qa-evidence-${{ env.QA_SHA7 }}
+          path: ${{ runner.temp }}/qa-evidence
+          retention-days: 14
+          if-no-files-found: warn
 
       # Posting is a plain script with the GitHub token; the model never holds it.
       - name: Post the review on the PR
