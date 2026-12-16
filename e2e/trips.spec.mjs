@@ -50,12 +50,28 @@ test('J-TRIPS-COUNT: the trip count updates without reloading and is per user', 
   }
 });
 
+test('J-TRIPS-UPCOMING: only trips that have not started show an Upcoming badge', async ({ page }) => {
+  await signIn(page, uniqueEmail('upcoming'));
+  await addTrip(page, { destination: 'Past', startDate: '2020-01-01', endDate: '2020-01-02' });
+  await addTrip(page, { destination: 'Future', startDate: '2031-01-01', endDate: '2031-01-02' });
+  await page.goto('/trips');
+  const badge = (name) => items(page).filter({ hasText: name }).locator('.badge-upcoming');
+  await expect(items(page)).toHaveCount(2);
+  await expect(badge('Past')).toHaveCount(0);
+  await expect(badge('Future')).toHaveText('Upcoming');
+
+  await fillTrip(page, { destination: 'Added', startDate: '2032-01-01', endDate: '2032-01-02' });
+  await expect(items(page)).toHaveCount(3);
+  await expect(badge('Added')).toHaveText('Upcoming');
+  await expect(badge('Past')).toHaveCount(0);
+});
+
 test('J-TRIPS-ADD: adding a trip shows it in the list', async ({ page }) => {
   await signIn(page, uniqueEmail('add'));
   await page.goto('/trips');
   await fillTrip(page, { destination: 'Lisbon', startDate: '2030-06-01', endDate: '2030-06-05', notes: 'Team offsite' });
   await expect(items(page)).toHaveCount(1);
-  await expect(items(page).first()).toContainText('Lisbon (2030-06-01 to 2030-06-05) - Team offsite');
+  await expect(items(page).first()).toContainText('Lisbon (2030-06-01 to 2030-06-05) Upcoming - Team offsite');
   await expect(page.getByRole('alert')).toHaveText('');
 });
 
@@ -63,7 +79,7 @@ test('J-TRIPS-ADD: trip text is shown as text, never as HTML', async ({ page }) 
   await signIn(page, uniqueEmail('escape'));
   await page.goto('/trips');
   await fillTrip(page, { destination: '<b>Bold</b>', startDate: '2030-06-01', endDate: '2030-06-02', notes: '<i>x</i>' });
-  await expect(items(page).first()).toContainText('<b>Bold</b> (2030-06-01 to 2030-06-02) - <i>x</i>');
+  await expect(items(page).first()).toContainText('<b>Bold</b> (2030-06-01 to 2030-06-02) Upcoming - <i>x</i>');
   await expect(page.locator('#trips b, #trips i')).toHaveCount(0);
 });
 
@@ -78,7 +94,7 @@ test('J-TRIPS-EDIT: an edited trip shows its new details; an invalid edit change
   expect((await bad.json()).error).toBe('End date must not be before start date');
   await page.goto('/trips');
   await expect(items(page)).toHaveCount(1);
-  await expect(items(page).first()).toContainText('Oslo (2030-05-01 to 2030-05-10) - Moved');
+  await expect(items(page).first()).toContainText('Oslo (2030-05-01 to 2030-05-10) Upcoming - Moved');
 });
 
 test('J-TRIPS-DELETE: deleting a trip removes only that trip', async ({ page }) => {
