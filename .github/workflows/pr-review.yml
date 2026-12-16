@@ -48,7 +48,9 @@ jobs:
             model: claude-fable-5-2
             effort: high
           # QA tester: drives the app in a headless browser (Playwright MCP), records video + screenshots.
-          # Its review is posted by the qa-publish job below (keep its model in sync there).
+          # Type-aware (review.mjs + ticket-type.mjs, the factory's rules, in code): ui/mixed changes get the
+          # browser flow; api/logic get the saved suite + API checks, no browser; docs-only get no agent and a
+          # passing review with a note. Its review is posted by the qa-publish job below (keep its model in sync there).
           - reviewer: C
             job: qa
             model: claude-sonnet-5-5
