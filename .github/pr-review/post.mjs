@@ -171,6 +171,33 @@ const evidenceLines = () => {
   return out;
 };
 
+// The saved e2e suite's numbers (review.mjs reads them from the Playwright report) and C's suggested specs.
+const num = (x) => (Number.isFinite(Number(x)) ? Number(x) : 0);
+const savedSuiteLines = () => {
+  const s = r.e2e;
+  if (a.job !== 'qa' || !s || typeof s !== 'object') return [];
+  const failed = (Array.isArray(s.failures) ? s.failures : []).map((f) => String(f?.id ?? f?.title ?? '').replace(/</g, '&lt;'));
+  return [
+    `**Saved browser tests (e2e)**: ${num(s.passed)} passed, ${num(s.failed)} failed, ${num(s.skipped)} skipped${num(s.fixed) ? `, ${num(s.fixed)} known bug(s) fixed` : ''}${s.error ? ' · the suite reported an error' : ''}${failed.length ? ` · failed: ${failed.join(', ')}` : ''}`,
+    '',
+  ];
+};
+const MAX_PROPOSALS = 3;
+const MAX_CODE = 12_000;
+// A fence longer than any backtick run in the code, so the code cannot close it.
+const fence = (code) => '`'.repeat(Math.max(3, ...[...code.matchAll(/`+/g)].map((m) => m[0].length + 1)));
+const proposalLines = () => {
+  if (a.job !== 'qa' || !Array.isArray(r.proposed_e2e)) return [];
+  return r.proposed_e2e.slice(0, MAX_PROPOSALS).flatMap((p) => {
+    const file = /^[A-Za-z0-9._-]+\.spec\.mjs$/.test(p?.file ?? '') ? p.file : 'proposed.spec.mjs';
+    const journey = String(p?.journey_id ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60) || 'no journey ID';
+    let code = safe(p?.code).replace(/\s+$/, '');
+    if (code.length > MAX_CODE) code = `${code.slice(0, MAX_CODE)}\n// (truncated)`;
+    const f = fence(code);
+    return ['<details>', `<summary>Suggested e2e test to save as <code>e2e/${file}</code> (${journey})</summary>`, '', `${f}js`, code, f, '', '</details>', ''];
+  });
+};
+
 const body = (withInline) => [
   marker,
   `### 🧐 PR Review Agent ${a.reviewer} · ${a.job} · \`${a.model}\` · ${icon}`,
@@ -178,8 +205,10 @@ const body = (withInline) => [
   safe(r.summary),
   '',
   ...(r.criteria?.length ? ['**Acceptance criteria**', ...r.criteria.flatMap((c) => [`- ${c.ok ? '✅' : '❌'} ${safe(c.criterion)} → ${safe(c.evidence)}`, ...criterionImages(c)]), ''] : []),
+  ...savedSuiteLines(),
   ...(r.regressions?.length ? ['**Regression smoke**', ...r.regressions.map((g) => `- ${g.ok ? '✅' : '❌'} ${safe(g.page)} → ${safe(g.note)}`), ''] : []),
   ...(a.job === 'qa' ? ['**Console errors and failed requests**', ...(r.console_errors?.length ? r.console_errors.map((e) => `- ${String(e).replace(/</g, '&lt;')}`) : ['- none']), ''] : []),
+  ...proposalLines(),
   ...evidenceLines(),
   ...(!withInline && inline.length ? ['**Comments**', ...(r.comments ?? []).map((c) => `- \`${c.path}:${c.line}\` ${c.blocking ? '**Blocking:**' : '_Nit:_'} ${safe(c.body)}`), ''] : []),
   `_Review phase · commit ${sha7}${r.durationSec ? ` · ${r.durationSec}s` : ''}${r.costUsd != null ? ` · API-equivalent estimate $${Number(r.costUsd).toFixed(2)}, nothing charged` : ''}. Falcon Factory reads this verdict and decides the next step._`,

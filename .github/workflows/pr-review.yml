@@ -109,6 +109,24 @@ jobs:
             "--output-dir", "$RUNNER_TEMP/qa-evidence"]}}}
           EOF
 
+      # QA only. The saved browser tests (e2e/, docs/feature-map.md) run deterministically BEFORE the agent,
+      # on a step with no token at all; review.mjs hands C the report. @playwright/test 1.66.0 pins the same
+      # chromium v1259 as the MCP, so the install below is usually a no-op; it uses the PR's pinned
+      # version, and is skipped for a PR from before the suite existed (C then smoke-tests by hand).
+      - name: Run the saved browser tests (e2e)
+        if: matrix.job == 'qa'
+        working-directory: pr
+        run: |
+          if [ ! -f playwright.config.mjs ] || [ ! -x node_modules/.bin/playwright ]; then
+            echo "No saved e2e suite in this PR; skipping."
+            exit 0
+          fi
+          npx --no-install playwright install --with-deps chromium
+          # Failing tests are data for C, not a failed step.
+          PLAYWRIGHT_JSON_OUTPUT_FILE="$RUNNER_TEMP/qa-evidence/e2e-report.json" CI=1 \
+            npx --no-install playwright test --reporter=line,json --output "$RUNNER_TEMP/qa-evidence/e2e-results" \
+            || echo "Saved e2e suite exit code $? (see the report)"
+
       # The agent step gets the Claude token only: no GitHub token, and the checkouts keep no credentials.
       - name: Run PR Review Agent ${{ matrix.reviewer }}
         env:
@@ -120,7 +138,9 @@ jobs:
           --pr "$RUNNER_TEMP/pr.json" --diff "$RUNNER_TEMP/pr.diff" --repo pr --out "$RUNNER_TEMP/result.json"
           ${{ matrix.job == 'qa' && '--mcp-config "$RUNNER_TEMP/playwright-mcp.json" --evidence "$RUNNER_TEMP/qa-evidence"' || '' }}
 
-      - name: Upload the QA evidence (video, screenshots)
+      # Also holds e2e-report.json and e2e-results/ (failure traces, screenshots); qa-publish only takes
+      # the top-level PNG/WebM files, so those stay in the artifact.
+      - name: Upload the QA evidence (video, screenshots, e2e report)
         if: always() && matrix.job == 'qa'
         uses: actions/upload-artifact@v7
         with:
