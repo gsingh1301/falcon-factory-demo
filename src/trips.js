@@ -104,6 +104,9 @@ tripsRouter.delete('/:id', (req, res) => {
   res.status(204).end();
 });
 
+const today = () => new Date().toISOString().slice(0, 10);
+const BADGE = '<span class="badge-upcoming">Upcoming</span>';
+
 function countText(n) {
   if (n === 0) return 'No trips yet';
   return n === 1 ? 'You have 1 trip' : `You have ${n} trips`;
@@ -112,16 +115,23 @@ function countText(n) {
 export function tripsPage(req, res) {
   const email = currentUser(req);
   if (!email) return res.redirect(302, '/login.html');
+  const now = today();
   const items = userTrips(email)
     .map(
       (t) => `<li data-id="${escapeHtml(t.id)}">${escapeHtml(t.destination)} (${escapeHtml(t.startDate)} to ${escapeHtml(t.endDate)})${
+        t.startDate > now ? ` ${BADGE}` : ''
+      }${
         t.notes ? ` - ${escapeHtml(t.notes)}` : ''
       } <button class="delete" data-id="${escapeHtml(t.id)}">Delete</button></li>`,
     )
     .join('\n');
   res.type('html').send(`<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><title>My trips</title></head>
+<head><meta charset="utf-8"><title>My trips</title>
+<style>
+.badge-upcoming { background: #2e7d32; color: #fff; padding: 1px 6px; border-radius: 4px; font-size: 0.8em; }
+</style>
+</head>
 <body>
 <h1>My trips</h1>
 <p id="trip-count">${escapeHtml(countText(userTrips(email).length))}</p>
@@ -174,11 +184,19 @@ async function refresh() {
   const res = await fetch('/api/trips');
   if (!res.ok) return fail(res);
   const list = await res.json();
+  const today = new Date().toISOString().slice(0, 10);
   const ul = document.getElementById('trips');
   ul.replaceChildren(...list.map((t) => {
     const li = document.createElement('li');
     li.dataset.id = t.id;
-    li.append(t.destination + ' (' + t.startDate + ' to ' + t.endDate + ')' + (t.notes ? ' - ' + t.notes : '') + ' ');
+    li.append(t.destination + ' (' + t.startDate + ' to ' + t.endDate + ')');
+    if (t.startDate > today) {
+      const badge = document.createElement('span');
+      badge.className = 'badge-upcoming';
+      badge.textContent = 'Upcoming';
+      li.append(' ', badge);
+    }
+    li.append((t.notes ? ' - ' + t.notes : '') + ' ');
     const b = document.createElement('button');
     b.className = 'delete';
     b.dataset.id = t.id;
