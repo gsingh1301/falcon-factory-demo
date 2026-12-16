@@ -182,6 +182,22 @@ const savedSuiteLines = () => {
     '',
   ];
 };
+// QA only: the change's type (review.mjs computes it in code) and what C did for it. From a runner that ran
+// PR code: the type must be a known one and journey IDs plain words.
+const QA_PLAN = {
+  ui: 'browser checks of each criterion + saved browser tests',
+  mixed: 'browser checks of each criterion + saved browser tests',
+  api: 'saved browser tests + API checks, no browser exploring',
+  logic: 'saved browser tests + API checks, no browser exploring',
+  docs: 'docs only, the app was not started',
+};
+const qaTypeOf = () => (a.job === 'qa' && r.qaType && Object.hasOwn(QA_PLAN, r.qaType.type) ? r.qaType : null);
+const typeLines = () => {
+  const t = qaTypeOf();
+  if (!t) return [];
+  const journeys = (Array.isArray(t.journeys) ? t.journeys : []).map(String).filter((j) => /^[A-Za-z0-9._-]{1,80}$/.test(j));
+  return [`**Change type:** ${t.type}${journeys.length ? ` · touches ${journeys.join(', ')}` : ''} → ${QA_PLAN[t.type]}`, ''];
+};
 const MAX_PROPOSALS = 3;
 const MAX_CODE = 12_000;
 // A fence longer than any backtick run in the code, so the code cannot close it.
@@ -204,10 +220,11 @@ const body = (withInline) => [
   '',
   safe(r.summary),
   '',
+  ...typeLines(),
   ...(r.criteria?.length ? ['**Acceptance criteria**', ...r.criteria.flatMap((c) => [`- ${c.ok ? '✅' : '❌'} ${safe(c.criterion)} → ${safe(c.evidence)}`, ...criterionImages(c)]), ''] : []),
   ...savedSuiteLines(),
   ...(r.regressions?.length ? ['**Regression smoke**', ...r.regressions.map((g) => `- ${g.ok ? '✅' : '❌'} ${safe(g.page)} → ${safe(g.note)}`), ''] : []),
-  ...(a.job === 'qa' ? ['**Console errors and failed requests**', ...(r.console_errors?.length ? r.console_errors.map((e) => `- ${String(e).replace(/</g, '&lt;')}`) : ['- none']), ''] : []),
+  ...(a.job === 'qa' ? ['**Console errors and failed requests**', ...(r.console_errors?.length ? r.console_errors.map((e) => `- ${String(e).replace(/</g, '&lt;')}`) : [['ui', 'mixed', undefined].includes(qaTypeOf()?.type) ? '- none' : '- none (no browser ran for this change type)']), ''] : []),
   ...proposalLines(),
   ...evidenceLines(),
   ...(!withInline && inline.length ? ['**Comments**', ...(r.comments ?? []).map((c) => `- \`${c.path}:${c.line}\` ${c.blocking ? '**Blocking:**' : '_Nit:_'} ${safe(c.body)}`), ''] : []),
