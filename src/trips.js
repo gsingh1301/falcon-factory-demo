@@ -1,0 +1,168 @@
+import crypto from 'node:crypto';
+import { Router } from 'express';
+import { currentUser, escapeHtml } from './auth.js';
+
+const MAX_TRIPS = 20;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const NOT_FOUND = { error: 'Trip not found' };
+
+const trips = new Map(); // id -> { owner, trip }
+
+function isRealDate(s) {
+  if (typeof s !== 'string') return false;
+  const m = DATE_RE.exec(s);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
+// Returns { error } or { value } for a full set of trip fields.
+function validate({ destination, startDate, endDate, notes }) {
+  if (typeof destination !== 'string') return { error: 'Destination is required' };
+  const dest = destination.trim();
+  if (dest.length < 1 || dest.length > 80) return { error: 'Destination must be 1-80 characters' };
+  if (!isRealDate(startDate)) return { error: 'Start date must be a real date (YYYY-MM-DD)' };
+  if (!isRealDate(endDate)) return { error: 'End date must be a real date (YYYY-MM-DD)' };
+  if (endDate < startDate) return { error: 'End date must not be before start date' };
+  if (notes === undefined || notes === null) notes = '';
+  if (typeof notes !== 'string' || notes.length > 500) return { error: 'Notes must be at most 500 characters' };
+  return { value: { destination: dest, startDate, endDate, notes } };
+}
+
+const isObject = (b) => b !== null && typeof b === 'object' && !Array.isArray(b);
+
+function userTrips(email) {
+  return [...trips.values()]
+    .filter((e) => e.owner === email)
+    .map((e) => e.trip)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.createdAt.localeCompare(b.createdAt));
+}
+
+export const tripsRouter = Router();
+
+tripsRouter.use((req, res, next) => {
+  const email = currentUser(req);
+  if (!email) return res.status(401).json({ error: 'Not signed in' });
+  req.email = email;
+  next();
+});
+
+tripsRouter.post('/', (req, res) => {
+  if (!isObject(req.body)) return res.status(400).json({ error: 'Trip details are required' });
+  const result = validate(req.body);
+  if (result.error) return res.status(400).json({ error: result.error });
+  if (userTrips(req.email).length >= MAX_TRIPS) {
+    return res.status(409).json({ error: `You can save at most ${MAX_TRIPS} trips` });
+  }
+  const trip = { id: crypto.randomUUID(), ...result.value, createdAt: new Date().toISOString() };
+  trips.set(trip.id, { owner: req.email, trip });
+  res.status(201).json(trip);
+});
+
+tripsRouter.get('/', (req, res) => {
+  let list = userTrips(req.email);
+  if (req.query.upcoming === '1') {
+    const today = new Date().toISOString().slice(0, 10);
+    list = list.filter((t) => t.endDate >= today);
+  }
+  res.json(list);
+});
+
+function owned(req, res) {
+  const entry = trips.get(req.params.id);
+  if (!entry || entry.owner !== req.email) {
+    res.status(404).json(NOT_FOUND);
+    return null;
+  }
+  return entry;
+}
+
+tripsRouter.get('/:id', (req, res) => {
+  const entry = owned(req, res);
+  if (entry) res.json(entry.trip);
+});
+
+tripsRouter.patch('/:id', (req, res) => {
+  const entry = owned(req, res);
+  if (!entry) return;
+  if (!isObject(req.body)) return res.status(400).json({ error: 'Trip details are required' });
+  const merged = { ...entry.trip };
+  for (const k of ['destination', 'startDate', 'endDate', 'notes']) {
+    if (k in req.body) merged[k] = req.body[k];
+  }
+  const result = validate(merged);
+  if (result.error) return res.status(400).json({ error: result.error });
+  entry.trip = { ...entry.trip, ...result.value };
+  res.json(entry.trip);
+});
+
+tripsRouter.delete('/:id', (req, res) => {
+  const entry = owned(req, res);
+  if (!entry) return;
+  trips.delete(req.params.id);
+  res.status(204).end();
+});
+
+export function tripsPage(req, res) {
+  const email = currentUser(req);
+  if (!email) return res.redirect(302, '/login.html');
+  const items = userTrips(email)
+    .map(
+      (t) => `<li data-id="${escapeHtml(t.id)}">${escapeHtml(t.destination)} (${escapeHtml(t.startDate)} to ${escapeHtml(t.endDate)})${
+        t.notes ? ` - ${escapeHtml(t.notes)}` : ''
+      } <button class="delete" data-id="${escapeHtml(t.id)}">Delete</button></li>`,
+    )
+    .join('\n');
+  res.type('html').send(`<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>My trips</title></head>
+<body>
+<h1>My trips</h1>
+<ul id="trips">
+${items}
+</ul>
+<form id="trip-form">
+<input id="destination" placeholder="Destination" maxlength="80">
+<input id="startDate" type="date">
+<input id="endDate" type="date">
+<input id="notes" placeholder="Notes" maxlength="500">
+<button type="submit" id="add">Add trip</button>
+</form>
+<p id="error" role="alert"></p>
+<p><a href="/account">Account</a></p>
+<script>
+const err = document.getElementById('error');
+async function fail(res) {
+  let msg = 'Something went wrong';
+  try { msg = (await res.json()).error || msg; } catch {}
+  err.textContent = msg;
+}
+document.getElementById('trip-form').onsubmit = async (e) => {
+  e.preventDefault();
+  err.textContent = '';
+  const res = await fetch('/api/trips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      destination: document.getElementById('destination').value,
+      startDate: document.getElementById('startDate').value,
+      endDate: document.getElementById('endDate').value,
+      notes: document.getElementById('notes').value,
+    }),
+  });
+  if (res.ok) location.reload();
+  else await fail(res);
+};
+for (const b of document.querySelectorAll('button.delete')) {
+  b.onclick = async () => {
+    err.textContent = '';
+    const res = await fetch('/api/trips/' + encodeURIComponent(b.dataset.id), { method: 'DELETE' });
+    if (res.ok) location.reload();
+    else await fail(res);
+  };
+}
+</script>
+</body>
+</html>`);
+}
