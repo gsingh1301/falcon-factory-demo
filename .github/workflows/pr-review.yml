@@ -4,6 +4,10 @@
 # pushes to the same branch, so the reviewers run again). Three reviewers run in parallel, each on its
 # own fresh GitHub runner (its sandbox). Each posts one PR review with a hidden marker that the
 # factory's PR watcher (Mac Mini) reads to decide: ready for a human, fix round, or Needs human.
+# A and B post from their own runner. C (QA) runs the PR's app, so its runner never gets a token that
+# can write contents: the qa-publish job, on a fresh runner that runs no PR code, pushes C's screenshots
+# and video to the orphan branch qa-evidence and posts C's review with the screenshots inline.
+# Nothing may run on push to qa-evidence: keep this workflow pull_request only.
 #
 # This is NOT the building phase's code-only review agent; that one runs before the PR exists.
 # The factory can never change anything under .github/, so the agents cannot weaken their reviewer.
@@ -13,9 +17,7 @@ on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
 
-permissions:
-  contents: read
-  pull-requests: write
+permissions: {}
 
 concurrency:
   group: pr-review-${{ github.event.pull_request.number }}
@@ -28,6 +30,9 @@ jobs:
     name: PR Review Agent ${{ matrix.reviewer }} (${{ matrix.job }}, ${{ matrix.model }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
     strategy:
       fail-fast: false
       matrix:
@@ -43,11 +48,18 @@ jobs:
             model: claude-fable-5-2
             effort: high
           # QA tester: drives the app in a headless browser (Playwright MCP), records video + screenshots.
+          # Its review is posted by the qa-publish job below (keep its model in sync there).
           - reviewer: C
             job: qa
             model: claude-sonnet-5-5
             effort: high
     steps:
+      - name: Name the QA evidence
+        if: matrix.job == 'qa'
+        run: |
+          head_sha='${{ github.event.pull_request.head.sha }}'
+          echo "QA_SHA7=${head_sha:0:7}" >> "$GITHUB_ENV"
+
       # The review scripts come from the BASE branch, never from the PR, so a PR cannot change them.
       - name: Check out the review scripts (base branch)
         uses: actions/checkout@v7.0.1
@@ -89,8 +101,6 @@ jobs:
       - name: Install the QA browser (Playwright MCP, Chromium, ffmpeg)
         if: matrix.job == 'qa'
         run: |
-          head_sha='${{ github.event.pull_request.head.sha }}'
-          echo "QA_SHA7=${head_sha:0:7}" >> "$GITHUB_ENV"
           npx -y @playwright/mcp@0.0.87 install-browser --with-deps chromium ffmpeg
           mkdir -p "$RUNNER_TEMP/qa-evidence"
           cat > "$RUNNER_TEMP/playwright-mcp.json" <<EOF
@@ -119,9 +129,18 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-      # Posting is a plain script with the GitHub token; the model never holds it.
+      - name: Upload the QA result for qa-publish
+        if: always() && matrix.job == 'qa'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-qa-result-${{ env.QA_SHA7 }}
+          path: ${{ runner.temp }}/result.json
+          retention-days: 14
+          if-no-files-found: ignore
+
+      # Posting is a plain script with the GitHub token; the model never holds it. C posts from qa-publish.
       - name: Post the review on the PR
-        if: always()
+        if: always() && matrix.job != 'qa'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: >
@@ -129,3 +148,65 @@ jobs:
           --result "$RUNNER_TEMP/result.json" --repo-name ${{ github.repository }}
           --number ${{ github.event.pull_request.number }} --sha ${{ github.event.pull_request.head.sha }}
           --reviewer ${{ matrix.reviewer }} --job ${{ matrix.job }} --model ${{ matrix.model }}
+
+  # Publishes C's evidence and posts C's review. A fresh runner that never checks out or runs PR code,
+  # so it may hold a token that writes contents (only to push to the qa-evidence branch). Everything it
+  # downloads (result.json, screenshots, video) came from a runner that ran PR code: post.mjs treats it as
+  # data, only takes safely named, size-capped PNG/WebM files and builds every path from numbers and SHAs.
+  # always(): an error or missing verdict is still posted, so the factory never waits forever.
+  qa-publish:
+    needs: review
+    if: always() && needs.review.result != 'skipped'
+    name: PR Review Agent C (qa) · publish evidence and post the review
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      QA_MODEL: claude-sonnet-5-5
+    steps:
+      - name: Name the QA evidence
+        run: |
+          head_sha='${{ github.event.pull_request.head.sha }}'
+          echo "QA_SHA7=${head_sha:0:7}" >> "$GITHUB_ENV"
+
+      - name: Check out the review scripts (base branch)
+        uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: _review
+          sparse-checkout: .github/pr-review
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: 22
+
+      # A missing artifact (C crashed early) is fine: post.mjs then posts an error verdict.
+      - name: Download the QA result
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pr-qa-result-${{ env.QA_SHA7 }}
+          path: ${{ runner.temp }}/qa-result
+
+      - name: Download the QA evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: pr-qa-evidence-${{ env.QA_SHA7 }}
+          path: ${{ runner.temp }}/qa-evidence
+
+      - name: Publish the evidence and post the review on the PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          args=(--result "$RUNNER_TEMP/qa-result/result.json" --repo-name "$GITHUB_REPOSITORY"
+            --number '${{ github.event.pull_request.number }}' --sha '${{ github.event.pull_request.head.sha }}'
+            --reviewer C --job qa --model "$QA_MODEL")
+          # A base branch whose post.mjs predates --evidence still posts C's review, without inline images.
+          if grep -q "'evidence'" _review/.github/pr-review/post.mjs; then
+            args+=(--evidence "$RUNNER_TEMP/qa-evidence")
+          fi
+          node _review/.github/pr-review/post.mjs "${args[@]}"
