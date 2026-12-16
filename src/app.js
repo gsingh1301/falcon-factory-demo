@@ -31,7 +31,9 @@ app.get('/account', (req, res) => {
 <html lang="en">
 <head><meta charset="utf-8"><title>Account</title></head>
 <body>
+<nav id="account-nav"><a href="/">Home</a> <a href="/trips">Trips</a></nav>
 <h1>Account</h1>
+<p id="welcome">Welcome back, ${escapeHtml(email.split('@')[0])}</p>
 <p>Signed in as ${escapeHtml(email)}</p>
 <p><a href="/trips">My trips</a></p>
 <button id="logout">Sign out</button>
