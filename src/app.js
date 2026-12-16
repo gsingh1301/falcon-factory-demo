@@ -1,4 +1,5 @@
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { authRouter, currentUser, escapeHtml } from './auth.js';
 import { tripsRouter, tripsPage } from './trips.js';
@@ -9,6 +10,14 @@ app.use(express.static(fileURLToPath(new URL('../public', import.meta.url))));
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
+});
+
+const { version } = JSON.parse(
+  readFileSync(new URL('../package.json', import.meta.url), 'utf8')
+);
+
+app.get('/api/version', (_req, res) => {
+  res.json({ version });
 });
 
 app.use('/api/auth', authRouter);
