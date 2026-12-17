@@ -50,6 +50,25 @@ test('J-TRIPS-COUNT: the trip count updates without reloading and is per user', 
   }
 });
 
+test('J-TRIPS-NEXT: the next upcoming trip is shown and updates without reloading', async ({ page }) => {
+  await signIn(page, uniqueEmail('next'));
+  await page.goto('/trips');
+  const next = page.locator('#next-trip');
+  await expect(next).toHaveText('No upcoming trips');
+  await fillTrip(page, { destination: 'Past', startDate: '2020-01-01', endDate: '2020-01-02' });
+  await expect(items(page)).toHaveCount(1);
+  await expect(next).toHaveText('No upcoming trips');
+  await fillTrip(page, { destination: '<b>x</b>', startDate: '2031-03-01', endDate: '2031-03-02' });
+  await expect(next).toHaveText('Next trip: <b>x</b> on 2031-03-01');
+  await fillTrip(page, { destination: 'Dubai', startDate: '2031-01-05', endDate: '2031-01-09' });
+  await expect(next).toHaveText('Next trip: Dubai on 2031-01-05');
+  await expect(page.locator('#next-trip b')).toHaveCount(0);
+  await items(page).filter({ hasText: 'Dubai' }).getByRole('button', { name: 'Delete' }).click();
+  await expect(next).toHaveText('Next trip: <b>x</b> on 2031-03-01');
+  await page.reload();
+  await expect(next).toHaveText('Next trip: <b>x</b> on 2031-03-01');
+});
+
 test('J-TRIPS-UPCOMING: only trips that have not started show an Upcoming badge', async ({ page }) => {
   await signIn(page, uniqueEmail('upcoming'));
   await addTrip(page, { destination: 'Past', startDate: '2020-01-01', endDate: '2020-01-02' });
