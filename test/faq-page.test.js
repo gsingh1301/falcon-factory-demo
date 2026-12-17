@@ -21,6 +21,13 @@ test('GET /faq.html returns the FAQ with questions and answers', async () => {
   assert.ok(pairs.length >= 3);
 });
 
+test('FAQ page has the question about changing or deleting trips', async () => {
+  const { html } = await getFaq();
+  const pairs = html.match(/<h2>[^<]+<\/h2>\s*<p>/g) || [];
+  assert.ok(pairs.length >= 4);
+  assert.match(html, /<h2>Can I change or delete a saved trip\?<\/h2>/);
+});
+
 test('FAQ page links back to home', async () => {
   const { html } = await getFaq();
   assert.match(html, /<a href="\/">/);
