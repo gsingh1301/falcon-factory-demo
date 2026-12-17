@@ -6,11 +6,32 @@
 </head>
 <body>
   <h1>Falcon Destinations</h1>
+  <label for="destination-filter">Find a destination</label>
+  <input type="text" id="destination-filter" autocomplete="off">
+  <p id="no-match" hidden></p>
   <ul>
     <li>Mumbai</li>
     <li>Dubai</li>
     <li>Singapore</li>
   </ul>
   <a href="/help.html">Travel help</a>
+  <script>
+    const filter = document.getElementById('destination-filter');
+    const noMatch = document.getElementById('no-match');
+    const items = document.querySelectorAll('ul > li');
+    function applyFilter() {
+      const typed = filter.value;
+      const needle = typed.toLowerCase();
+      let shown = 0;
+      items.forEach((li) => {
+        const match = li.textContent.toLowerCase().includes(needle);
+        li.hidden = !match;
+        if (match) shown++;
+      });
+      noMatch.textContent = 'No destinations match "' + typed + '"';
+      noMatch.hidden = shown > 0;
+    }
+    filter.addEventListener('input', applyFilter);
+  </script>
 </body>
 </html>

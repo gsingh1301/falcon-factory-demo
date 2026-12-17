@@ -15,7 +15,7 @@ The app keeps users, sessions and trips in memory: a restart forgets everything.
 | `/login.html` | Anyone | Email and password form, **Sign in** button, error line, link to sign up. |
 | `/account` | Signed in (else sent to `/login.html`) | "Signed in as <email>", **My trips** link, **Sign out** button. |
 | `/trips` | Signed in (else sent to `/login.html`) | "My trips" with a trip count line ("No trips yet", "You have 1 trip", "You have N trips"), a next-trip line ("Next trip: <destination> on <start date>" or "No upcoming trips"), then the user's trips sorted by start date ("Destination (start to end) - notes", with an **Upcoming** badge after the dates of trips that have not started, each with **Delete**), an add form (destination, start date, end date, notes, **Add trip**), an error line, **Account** link. |
-| `/destinations.html` | Anyone | "Falcon Destinations": Mumbai, Dubai, Singapore; **Travel help** link. |
+| `/destinations.html` | Anyone | "Falcon Destinations": a **Find a destination** filter box (J-DESTINATIONS-FILTER), Mumbai, Dubai, Singapore; **Travel help** link. |
 | `/help.html` | Anyone | "Travel help": three travel tips. |
 | `/team.html` | Anyone | "Falcon Team": three people and their roles. |
 | `/contact.html` | Anyone | "Contact Falcon": the ops email address. |
@@ -46,6 +46,7 @@ Not pages: `/health` and `/api/version` (JSON, covered by unit tests in `test/`)
 | J-TRIPS-LIMIT | A user can save at most 20 trips; the 21st shows "You can save at most 20 trips". | `src/trips.js` | `e2e/trips.spec.mjs` |
 | J-TRIPS-PRIVACY | Users see only their own trips; another user's trip cannot be read, changed or deleted (404, same as a missing trip). | `src/trips.js`, `src/auth.js` | `e2e/trips.spec.mjs` |
 | J-STATIC-DESTINATIONS | The destinations page lists the destinations and links to travel help. | `public/destinations.html` | `e2e/static-pages.spec.mjs` |
+| J-DESTINATIONS-FILTER | Typing in **Find a destination** filters the destinations as you type, ignoring case ("du" shows Dubai, "MUM" shows Mumbai); clearing shows all three; with no match, "No destinations match "<typed>"" shows the text as typed, never as HTML. | `public/destinations.html` | `e2e/static-pages.spec.mjs` |
 | J-STATIC-HELP | The travel help page lists its tips. | `public/help.html` | `e2e/static-pages.spec.mjs` |
 | J-STATIC-TEAM | The team page lists the team. | `public/team.html` | `e2e/static-pages.spec.mjs` |
 | J-STATIC-CONTACT | The contact page shows the ops email. | `public/contact.html` | `e2e/static-pages.spec.mjs` |
