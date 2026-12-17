@@ -119,6 +119,10 @@ function countText(n) {
   return n === 1 ? 'You have 1 trip' : `You have ${n} trips`;
 }
 
+function nextText(t) {
+  return t ? `Next trip: ${t.destination} on ${t.startDate}` : 'No upcoming trips';
+}
+
 export function tripsPage(req, res) {
   const email = currentUser(req);
   if (!email) return res.redirect(302, '/login.html');
@@ -142,6 +146,7 @@ export function tripsPage(req, res) {
 <body>
 <h1>My trips</h1>
 <p id="trip-count">${escapeHtml(countText(userTrips(email).length))}</p>
+<p id="next-trip">${escapeHtml(nextText(userTrips(email).find((t) => t.startDate > now)))}</p>
 <ul id="trips">
 ${items}
 </ul>
@@ -211,6 +216,12 @@ async function refresh() {
     li.append(b);
     return li;
   }));
+  const sres = await fetch('/api/trips/summary');
+  if (sres.ok) {
+    const next = (await sres.json()).nextTrip;
+    document.getElementById('next-trip').textContent =
+      next ? 'Next trip: ' + next.destination + ' on ' + next.startDate : 'No upcoming trips';
+  }
   document.getElementById('trip-count').textContent =
     list.length === 0 ? 'No trips yet' : list.length === 1 ? 'You have 1 trip' : 'You have ' + list.length + ' trips';
 }
