@@ -69,6 +69,13 @@ tripsRouter.get('/', (req, res) => {
   res.json(list);
 });
 
+tripsRouter.get('/summary', (req, res) => {
+  const now = new Date().toISOString().slice(0, 10);
+  const list = userTrips(req.email);
+  const upcoming = list.filter((t) => t.startDate > now);
+  res.json({ total: list.length, upcoming: upcoming.length, nextTrip: upcoming[0] ?? null });
+});
+
 function owned(req, res) {
   const entry = trips.get(req.params.id);
   if (!entry || entry.owner !== req.email) {

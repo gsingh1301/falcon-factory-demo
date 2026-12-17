@@ -21,7 +21,7 @@ The app keeps users, sessions and trips in memory: a restart forgets everything.
 | `/contact.html` | Anyone | "Contact Falcon": the ops email address. |
 | `/faq.html` | Anyone | "Frequently asked questions": three questions with answers; **Back to home** link. |
 
-Not pages: `/health` and `/api/version` (JSON, covered by unit tests in `test/`), and the JSON API under `/api/auth` and `/api/trips` that the pages call.
+Not pages: `/health` and `/api/version` (JSON, covered by unit tests in `test/`), and the JSON API under `/api/auth` and `/api/trips` (including `/api/trips/summary`) that the pages call.
 
 ## Journeys
 

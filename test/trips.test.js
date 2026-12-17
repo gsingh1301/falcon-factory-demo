@@ -160,3 +160,50 @@ test('/trips page redirects without a session and escapes values', async () => {
     assert.ok(account.includes('href="/trips"'));
   });
 });
+
+const dayOffset = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+test('summary with no trips and when signed out', async () => {
+  await withServer(async (base) => {
+    const out = await send(base, 'GET', '/api/trips/summary');
+    assert.equal(out.status, 401);
+    assert.deepEqual(await out.json(), { error: 'Not signed in' });
+    const sid = await signIn(base, 'sum-empty@example.com');
+    const res = await send(base, 'GET', '/api/trips/summary', undefined, sid);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { total: 0, upcoming: 0, nextTrip: null });
+  });
+});
+
+test('summary counts past, today and future trips', async () => {
+  await withServer(async (base) => {
+    const sid = await signIn(base, 'sum-mix@example.com');
+    const mk = async (destination, startDate, endDate) =>
+      (await send(base, 'POST', '/api/trips', { destination, startDate, endDate }, sid)).json();
+    await mk('Past', dayOffset(-10), dayOffset(-5));
+    await mk('Today', dayOffset(0), dayOffset(1));
+    await mk('Later', dayOffset(30), dayOffset(32));
+    const soon1 = await mk('Soon1', dayOffset(5), dayOffset(6));
+    await mk('Soon2', dayOffset(5), dayOffset(7));
+    const res = await send(base, 'GET', '/api/trips/summary', undefined, sid);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(body.total, 5);
+    assert.equal(body.upcoming, 3);
+    assert.deepEqual(body.nextTrip, soon1);
+    const byId = await send(base, 'GET', '/api/trips/' + soon1.id, undefined, sid);
+    assert.equal(byId.status, 200);
+  });
+});
+
+test('summary keeps users apart', async () => {
+  await withServer(async (base) => {
+    const a = await signIn(base, 'sum-a@example.com');
+    const b = await signIn(base, 'sum-b@example.com');
+    await send(base, 'POST', '/api/trips', { destination: 'A', startDate: dayOffset(3), endDate: dayOffset(4) }, a);
+    assert.deepEqual(await (await send(base, 'GET', '/api/trips/summary', undefined, b)).json(), { total: 0, upcoming: 0, nextTrip: null });
+    const sa = await (await send(base, 'GET', '/api/trips/summary', undefined, a)).json();
+    assert.equal(sa.total, 1);
+    assert.equal(sa.nextTrip.destination, 'A');
+  });
+});
