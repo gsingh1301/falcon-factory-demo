@@ -1,5 +1,20 @@
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8"><title>Falcon trips</title></head>
-<body><h1>Falcon trips</h1><p><a href="/trips">Trips</a></p></body>
+<body><h1>Falcon trips</h1><p><a href="/trips">Trips</a></p>
+<ul id="home-links">
+<li><a href="/destinations.html">Destinations</a></li>
+<li><a href="/faq.html">FAQ</a></li>
+<li><a href="/help.html">Help</a></li>
+</ul>
+<footer id="app-version">Falcon trips</footer>
+<script>
+fetch('/api/version')
+  .then(function (r) { if (!r.ok) throw new Error('bad status'); return r.json(); })
+  .then(function (d) {
+    if (d && d.version) document.getElementById('app-version').textContent = 'Falcon trips v' + d.version;
+  })
+  .catch(function () {});
+</script>
+</body>
 </html>

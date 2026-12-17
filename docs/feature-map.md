@@ -10,7 +10,7 @@ The app keeps users, sessions and trips in memory: a restart forgets everything.
 
 | URL | Who can see it | What is on it |
 |---|---|---|
-| `/` | Anyone | "Falcon trips" heading and a **Trips** link to `/trips` (J-HOME-TRIPS-LINK). |
+| `/` | Anyone | "Falcon trips" heading and a **Trips** link to `/trips` (J-HOME-TRIPS-LINK), a list of links to **Destinations**, **FAQ** and **Help** (J-HOME-LINKS), and a footer "Falcon trips v<version>" (just "Falcon trips" if the version cannot be loaded). |
 | `/signup.html` | Anyone | Email and password form, **Sign up** button, error line, link to sign in. |
 | `/login.html` | Anyone | Email and password form, **Sign in** button, error line, link to sign up. |
 | `/account` | Signed in (else sent to `/login.html`) | "Signed in as <email>", **My trips** link, **Sign out** button. |
@@ -29,6 +29,7 @@ Not pages: `/health` and `/api/version` (JSON, covered by unit tests in `test/`)
 |---|---|---|---|
 | J-HOME | The home page loads with its Trips link. | `public/index.html` | `e2e/home.spec.mjs` |
 | J-HOME-TRIPS-LINK | A signed-in user clicks **Trips** on the home page and sees My trips. | `public/index.html` | `e2e/home.spec.mjs` |
+| J-HOME-LINKS | The home page links to **Destinations**, **FAQ** and **Help**, each opening its page, and the footer shows "Falcon trips v<version>". | `public/index.html` | `e2e/home.spec.mjs` |
 | J-AUTH-SIGNUP | Sign up with a new email and password → signed in on `/account`. A registered email (any case) shows "Email already registered". | `public/signup.html`, `src/auth.js`, `src/app.js` | `e2e/auth.spec.mjs` |
 | J-AUTH-LOGIN | Sign in → `/account`. A wrong password or unknown email shows "Invalid email or password". Sign in and sign up link to each other. | `public/login.html`, `src/auth.js`, `src/app.js` | `e2e/auth.spec.mjs` |
 | J-AUTH-LOGOUT | **Sign out** on `/account` → `/login.html`; `/account` then sends you to sign in. | `src/app.js`, `src/auth.js` | `e2e/auth.spec.mjs` |
