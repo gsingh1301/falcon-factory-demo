@@ -11,6 +11,31 @@ test('J-STATIC-DESTINATIONS: destinations are listed and link to travel help', a
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Travel help');
 });
 
+test('J-DESTINATIONS-FILTER: typing filters destinations and shows a safe no-match line', async ({ page }) => {
+  await page.goto('/destinations.html');
+  const box = page.locator('#destination-filter');
+  const noMatch = page.locator('#no-match');
+  const visible = list(page).filter({ visible: true });
+  await expect(page.getByLabel('Find a destination')).toBeVisible();
+  await expect(noMatch).toBeHidden();
+
+  await box.fill('du');
+  await expect(visible).toHaveText(['Dubai']);
+  await box.fill('MUM');
+  await expect(visible).toHaveText(['Mumbai']);
+  await expect(noMatch).toBeHidden();
+
+  await box.fill('<b>x</b>');
+  await expect(visible).toHaveCount(0);
+  await expect(noMatch).toBeVisible();
+  await expect(noMatch).toHaveText('No destinations match "<b>x</b>"');
+  await expect(noMatch.locator('b')).toHaveCount(0);
+
+  await box.fill('');
+  await expect(visible).toHaveText(['Mumbai', 'Dubai', 'Singapore']);
+  await expect(noMatch).toBeHidden();
+});
+
 test('J-STATIC-HELP: the travel help page lists its tips', async ({ page }) => {
   await page.goto('/help.html');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Travel help');
